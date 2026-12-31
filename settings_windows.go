@@ -28,6 +28,7 @@ type hit struct {
 	id         string
 	x, y, w, h float64
 	do         func()
+	step       func(d int) // left and right arrow keys
 }
 
 type dialog struct {
@@ -51,6 +52,12 @@ type settings struct {
 	focus    string
 	keyboard bool
 	after    func()
+
+	// A slider being dragged.
+	value   int
+	mouseX  float64
+	drag    func(x float64)
+	release func()
 }
 
 const timerAfter = 2
@@ -123,6 +130,7 @@ func (s *settings) handle(message uint32, wparam, lparam uintptr) (uintptr, bool
 	case wmLButtonDown:
 		s.keyboard = false
 		x, y := float64(int16(lparam))/s.scale, float64(int16(lparam>>16))/s.scale
+		s.mouseX = x
 		for i := len(s.hits) - 1; i >= 0; i-- {
 			if h := s.hits[i]; x >= h.x && x < h.x+h.w && y >= h.y && y < h.y+h.h {
 				s.focus = h.id
@@ -131,6 +139,21 @@ func (s *settings) handle(message uint32, wparam, lparam uintptr) (uintptr, bool
 			}
 		}
 		s.refresh()
+	case wmMouseMove:
+		if s.drag != nil {
+			s.drag(float64(int16(lparam)) / s.scale)
+			s.refresh()
+		}
+	case wmLButtonUp:
+		if s.drag != nil {
+			call(pReleaseCapture)
+		}
+	case wmCaptureChanged: // let go, or another window took over
+		if s.drag != nil {
+			s.drag = nil
+			s.release()
+			s.refresh()
+		}
 	case wmMouseWheel:
 		if s.page == 0 && s.ask == nil {
 			if int16(wparam>>16) < 0 {
@@ -170,7 +193,7 @@ func (s *settings) handle(message uint32, wparam, lparam uintptr) (uintptr, bool
 }
 
 func (s *settings) key(k uintptr) {
-	const tab, enter, esc, space, up, down = 9, 13, 27, 32, 38, 40
+	const tab, enter, esc, space, leftKey, up, rightKey, down = 9, 13, 27, 32, 37, 38, 39, 40
 	at := -1
 	for i, h := range s.hits {
 		if h.id == s.focus {
@@ -191,6 +214,7 @@ func (s *settings) key(k uintptr) {
 		}
 		s.focus = s.hits[(at+step)%len(s.hits)].id
 	case enter, space:
+		s.keyboard = true
 		if at >= 0 {
 			s.hits[at].do()
 		}
@@ -199,6 +223,15 @@ func (s *settings) key(k uintptr) {
 			s.ask = nil
 		} else {
 			call(pPostMessage, s.hwnd, wmClose, 0, 0)
+		}
+	case leftKey, rightKey:
+		if at < 0 || s.hits[at].step == nil {
+			return
+		}
+		if k == leftKey {
+			s.hits[at].step(-1)
+		} else {
+			s.hits[at].step(1)
 		}
 	case up, down:
 		if s.page != 0 || s.ask != nil {
@@ -312,7 +345,7 @@ func (s *settings) width(str string, px float64, weight int) float64 {
 
 // spot registers a control and draws the keyboard focus ring behind it.
 func (s *settings) spot(id string, x, y, w, h, r float64, do func()) {
-	s.hits = append(s.hits, hit{id, x, y, w, h, do})
+	s.hits = append(s.hits, hit{id: id, x: x, y: y, w: w, h: h, do: do})
 	if s.keyboard && s.focus == id {
 		s.frame(x-4, y-4, w+8, h+8, r+4, ink, s.under(x-4, y-4))
 	}
@@ -520,12 +553,12 @@ func (s *settings) trim() {
 
 // option starts a settings row and returns the y of the next one.
 func (s *settings) option(y float64, label, sub string, control float64) float64 {
-	const h = 56.0
+	const h = 52.0
 	if sub == "" {
 		s.text(px0, y, px1-px0-control-16, h, label, 15, 400, ink, left)
 	} else {
-		s.text(px0, y+7, px1-px0-control-16, 22, label, 15, 400, ink, left)
-		s.text(px0, y+29, px1-px0-control-16, 20, sub, 13, 400, grey, left)
+		s.text(px0, y+5, px1-px0-control-16, 22, label, 15, 400, ink, left)
+		s.text(px0, y+27, px1-px0-control-16, 20, sub, 13, 400, grey, left)
 	}
 	s.box(px0, y+h-1, px1-px0, 1, 0, hair)
 	return y + h
@@ -534,14 +567,14 @@ func (s *settings) option(y float64, label, sub string, control float64) float64
 func (s *settings) toggle(y float64, label, sub string, on bool, do func(on bool)) float64 {
 	next := s.option(y, label, sub, 44)
 	x := px1 - 44
-	s.spot(label, x, y+16, 44, 24, 12, func() { do(!on) })
-	s.hits[len(s.hits)-1].y, s.hits[len(s.hits)-1].h = y+6, 44
+	s.spot(label, x, y+14, 44, 24, 12, func() { do(!on) })
+	s.hits[len(s.hits)-1].y, s.hits[len(s.hits)-1].h = y+4, 44
 	track, knob := uint32(0x7b828a), x+3
 	if on {
 		track, knob = accent, x+23
 	}
-	s.box(x, y+16, 44, 24, 12, track)
-	s.box(knob, y+19, 18, 18, 9, white)
+	s.box(x, y+14, 44, 24, 12, track)
+	s.box(knob, y+17, 18, 18, 9, white)
 	return next
 }
 
@@ -553,17 +586,47 @@ func (s *settings) choice(y float64, label string, opts []string, at int, do fun
 	}
 	next := s.option(y, label, "", total)
 	x := px1 - total
-	s.frame(x, y+9, total, 38, 6, edge, white)
+	s.frame(x, y+7, total, 38, 6, edge, white)
 	for i, o := range opts {
-		s.spot(label+o, x, y+9, ws[i], 38, 6, func() { do(i) })
+		s.spot(label+o, x, y+7, ws[i], 38, 6, func() { do(i) })
 		if i == at {
-			s.box(x, y+9, ws[i], 38, 6, accent)
-			s.text(x, y+9, ws[i], 38, o, 14, 600, white, center)
+			s.box(x, y+7, ws[i], 38, 6, accent)
+			s.text(x, y+7, ws[i], 38, o, 14, 600, white, center)
 		} else {
-			s.text(x, y+9, ws[i], 38, o, 14, 400, ink, center)
+			s.text(x, y+7, ws[i], 38, o, 14, 400, ink, center)
 		}
 		x += ws[i]
 	}
+	return next
+}
+
+// slider sets a percentage in steps of 5. live runs while dragging, done when let go.
+func (s *settings) slider(y float64, label, sub string, v, lo, hi int, live func(v int), done func()) float64 {
+	const w = 180.0
+	next := s.option(y, label, sub, w+54)
+	x := px1 - w - 54
+	set := func(v int) {
+		if v = max(lo, min(hi, v)); v != s.value {
+			s.value = v
+			live(v)
+		}
+	}
+	s.spot(label, x-9, y+8, w+18, 36, 6, func() {
+		if s.keyboard {
+			return
+		}
+		s.value = v
+		s.drag = func(mx float64) { set(lo + int(math.Round((mx-x)/w*float64(hi-lo)/5))*5) }
+		s.release = done
+		s.drag(s.mouseX)
+		call(pSetCapture, s.hwnd)
+	})
+	s.hits[len(s.hits)-1].step = func(d int) { s.value = v; set(v + 5*d); done() }
+	at := x + w*float64(v-lo)/float64(hi-lo)
+	s.box(x, y+24, w, 4, 2, 0xc3c8d0)
+	s.box(x, y+24, at-x, 4, 2, accent)
+	s.box(at-9, y+17, 18, 18, 9, accent)
+	s.text(px1-46, y, 46, 52, fmt.Sprintf("%d%%", v), 14, 600, ink, right)
 	return next
 }
 
@@ -609,6 +672,12 @@ func (s *settings) pageBar() {
 	})
 	y = s.choice(y, "Cỡ chữ", []string{"Nhỏ", "Vừa", "Lớn"}, c.Font, func(i int) { prog.change(func(c *config) { c.Font = i }) })
 	y = s.choice(y, "Nền của thanh", []string{"Trong suốt", "Thẻ tối", "Thẻ sáng"}, c.Bg, func(i int) { prog.change(func(c *config) { c.Bg = i }) })
+	if c.Bg != 0 {
+		y = s.slider(y, "Độ đậm của thẻ", "Kéo sang trái để trong hơn.", c.Opacity, 10, 100, func(v int) {
+			prog.cfg.Opacity = v
+			prog.applyBar()
+		}, func() { prog.change(func(*config) {}) })
+	}
 	y = s.choice(y, "Ổ cứng", []string{"Ổ Windows", "Tất cả các ổ"}, btoi(c.AllDisks), func(i int) { prog.change(func(c *config) { c.AllDisks = i == 1 }) })
 	y = s.toggle(y, "Hiện thêm mức hoạt động của ổ", "Phần trăm bận đọc và ghi, giống Task Manager.", c.DiskBusy, func(on bool) { prog.change(func(c *config) { c.DiskBusy = on }) })
 	s.choice(y, "Cập nhật mỗi", []string{"1 giây", "2 giây", "5 giây"}, index(c.Interval, 1, 2, 5), func(i int) {
@@ -632,7 +701,7 @@ func (s *settings) pageAlert() {
 	link := func(y float64, label, sub, button, uri string) float64 {
 		w := s.width(button, 14, 600) + 34
 		next := s.option(y, label, sub, w)
-		s.button(button, px1-w, y+6, 43, button, plain, func() { openURI(uri) })
+		s.button(button, px1-w, y+4, 43, button, plain, func() { openURI(uri) })
 		return next
 	}
 	y = link(y, "App tự chạy khi bật máy", "Tắt bớt app ở đây giúp máy nhẹ RAM lâu dài.", "Mở cài đặt Windows", "ms-settings:startupapps")

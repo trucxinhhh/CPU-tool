@@ -189,8 +189,9 @@ type config struct {
 	Custom   bool `json:"custom"`
 	X        int  `json:"x"`
 	Y        int  `json:"y"`
-	Font     int  `json:"font"` // 0..2
-	Bg       int  `json:"bg"`   // 0 transparent, 1 dark card, 2 light card
+	Font     int  `json:"font"`    // 0..2
+	Bg       int  `json:"bg"`      // 0 transparent, 1 dark card, 2 light card
+	Opacity  int  `json:"opacity"` // of the card, in percent
 	AllDisks bool `json:"allDisks"`
 	DiskBusy bool `json:"diskBusy"`
 	Interval int  `json:"interval"` // seconds
@@ -199,7 +200,7 @@ type config struct {
 }
 
 func defaults() config {
-	return config{Show: true, Pos: 1, Font: 1, Bg: 1, AllDisks: true, Interval: 2, Alert: true, AlertAt: 90}
+	return config{Show: true, Pos: 1, Font: 1, Bg: 1, Opacity: 60, AllDisks: true, Interval: 2, Alert: true, AlertAt: 90}
 }
 
 // clean replaces values a hand-edited or damaged file could hold.
@@ -213,6 +214,9 @@ func (c *config) clean() {
 	}
 	if c.Bg < 0 || c.Bg > 2 {
 		c.Bg = d.Bg
+	}
+	if c.Opacity < 10 || c.Opacity > 100 {
+		c.Opacity = d.Opacity
 	}
 	if c.Interval < 1 || c.Interval > 60 {
 		c.Interval = d.Interval

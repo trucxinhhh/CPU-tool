@@ -54,6 +54,8 @@ var (
 	pIsWindowVisible     = user32.NewProc("IsWindowVisible")
 	pGetWindow           = user32.NewProc("GetWindow")
 	pGetWindowPID        = user32.NewProc("GetWindowThreadProcessId")
+	pSetCapture          = user32.NewProc("SetCapture")
+	pReleaseCapture      = user32.NewProc("ReleaseCapture")
 	pDrawText            = user32.NewProc("DrawTextW")
 
 	pCreateDC     = gdi32.NewProc("CreateCompatibleDC")
@@ -76,23 +78,25 @@ var (
 )
 
 const (
-	wmDestroy       = 0x0002
-	wmPaint         = 0x000F
-	wmClose         = 0x0010
-	wmDisplayChange = 0x007E
-	wmNCHitTest     = 0x0084
-	wmKeyDown       = 0x0100
-	wmTimer         = 0x0113
-	wmLButtonDown   = 0x0201
-	wmLButtonUp     = 0x0202
-	wmRButtonUp     = 0x0205
-	wmMouseWheel    = 0x020A
-	wmExitSizeMove  = 0x0232
-	wmDpiChanged    = 0x02E0
-	wmEraseBkgnd    = 0x0014
-	wmSettingChange = 0x001A
-	wmTray          = 0x8001
-	wmOpenSettings  = 0x8002
+	wmDestroy        = 0x0002
+	wmPaint          = 0x000F
+	wmClose          = 0x0010
+	wmDisplayChange  = 0x007E
+	wmNCHitTest      = 0x0084
+	wmKeyDown        = 0x0100
+	wmTimer          = 0x0113
+	wmLButtonDown    = 0x0201
+	wmLButtonUp      = 0x0202
+	wmRButtonUp      = 0x0205
+	wmMouseMove      = 0x0200
+	wmCaptureChanged = 0x0215
+	wmMouseWheel     = 0x020A
+	wmExitSizeMove   = 0x0232
+	wmDpiChanged     = 0x02E0
+	wmEraseBkgnd     = 0x0014
+	wmSettingChange  = 0x001A
+	wmTray           = 0x8001
+	wmOpenSettings   = 0x8002
 
 	exTopmost     = 0x00000008
 	exTransparent = 0x00000020

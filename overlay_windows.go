@@ -15,13 +15,14 @@ type theme struct {
 	lineA               float64
 	text, muted         uint32
 	yellow, red         uint32
-	light               int // weight of labels
+	outline             float64 // strength of the edge around letters
+	light               int     // weight of labels
 	pad, padY, gap, row float64
 	minW                float64
 }
 
 var themes = [3]theme{
-	{text: white, muted: white, yellow: yellow, red: red, light: 600, pad: 12, padY: 4, gap: 20, row: 22, minW: 192},
+	{text: white, muted: white, outline: 1, yellow: yellow, red: red, light: 600, pad: 12, padY: 4, gap: 20, row: 22, minW: 192},
 	{card: true, bg: 0x181a1f, bgA: .90, line: 0xffffff, lineA: .18, text: white, muted: 0xc3c8d0, yellow: yellow, red: red, light: 400, pad: 16, padY: 8, gap: 29, row: 24, minW: 208},
 	{card: true, bg: 0xffffff, bgA: .95, line: 0x000000, lineA: .16, text: 0x17191c, muted: 0x4d545c, yellow: 0x8a5200, red: 0xb3261e, light: 400, pad: 16, padY: 8, gap: 29, row: 24, minW: 208},
 }
@@ -147,6 +148,12 @@ func (o *overlay) layout(cv *canvas, items []item, drives int, t theme, vertical
 func (o *overlay) render(s stats, c config, force bool) {
 	k := dpiScale(o.hwnd) * [3]float64{12, 14, 17}[c.Font] / 14
 	t := themes[c.Bg]
+	if t.card {
+		t.bgA = float64(c.Opacity) / 100
+		if t.bgA < .8 { // what is behind shows through, so the text gets stronger
+			t.muted, t.outline = t.text, clamp((.9-t.bgA)*2.5)
+		}
+	}
 	area := o.area(c)
 	if o.cv == nil {
 		o.cv = newCanvas(8, 8)
@@ -240,7 +247,7 @@ func (o *overlay) paint(t theme, lines []rect, colors []uint32, k float64) {
 			if t.card {
 				if in := clamp(.5 - d); in < 1 {
 					sh := clamp(1 - roundDist(fx, fy-3*k, 0, 0, fw, fh, 12*k)/(9*k))
-					over(0, .28*sh*sh*(1-in))
+					over(0, .28*t.bgA*sh*sh*(1-in))
 				}
 				over(t.bg, t.bgA*clamp(.5-d))
 				over(t.line, t.lineA*clamp(.5-math.Abs(d+.5)+.5))
@@ -249,17 +256,21 @@ func (o *overlay) paint(t theme, lines []rect, colors []uint32, k float64) {
 						over(t.line, t.lineA)
 					}
 				}
-			} else {
-				if o.unlocked {
-					over(0, .55*clamp(.5-d))
-				}
+			} else if o.unlocked {
+				over(0, .55*clamp(.5-d))
+			}
+			if t.outline > 0 {
 				var near uint8
 				for yy := max(0, y-out); yy <= min(H-1, y+out); yy++ {
 					for xx := max(0, x-out); xx <= min(W-1, x+out); xx++ {
 						near = max(near, o.mask[yy*W+xx])
 					}
 				}
-				over(0x111111, .9*float64(near)/255)
+				edge := uint32(0x111111)
+				if t.text != white {
+					edge = white
+				}
+				over(edge, .9*t.outline*float64(near)/255)
 			}
 			if o.unlocked && (x+y)/max(1, int(4*k))%2 == 0 {
 				over(t.text, clamp(1-math.Abs(d+.5)))
