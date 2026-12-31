@@ -91,9 +91,10 @@ Check 'late Run entry exits quietly' ($late.HasExited -and [W]::Find('CPUToolSet
 $pw = ConvertTo-SecureString ('Aa1!' + [guid]::NewGuid()) -AsPlainText -Force
 $u = New-LocalUser cputooltest -Password $pw
 $xml = "$env:PUBLIC\cputooltest.xml"
-(Export-ScheduledTask -TaskName $task).Replace([Security.Principal.WindowsIdentity]::GetCurrent().User.Value, $u.SID.Value) | Set-Content $xml -Encoding Unicode
-$c = Start-Process schtasks.exe "/Create /F /TN `"CPU-tool $($u.SID.Value)`" /XML $xml" -Credential (New-Object PSCredential 'cputooltest', $pw) -WorkingDirectory C:\ -PassThru -Wait -WindowStyle Hidden
-"standard user creates the task: exit code $($c.ExitCode)"
+# The export names the account where the app wrote its SID, so replace every UserId whatever its form.
+(Export-ScheduledTask -TaskName $task) -replace '<UserId>[^<]*</UserId>', "<UserId>$($u.SID.Value)</UserId>" -replace '<URI>[^<]*</URI>', '' | Set-Content $xml -Encoding Unicode
+$c = Start-Process schtasks.exe "/Create /F /TN `"CPU-tool $($u.SID.Value)`" /XML $xml" -Credential (New-Object PSCredential 'cputooltest', $pw) -WorkingDirectory C:\ -PassThru -Wait -WindowStyle Hidden -RedirectStandardError "$Out\standard-user.txt"
+"standard user creates the task: exit code $($c.ExitCode) $(Get-Content "$Out\standard-user.txt" -Raw)"
 Check 'standard user can create the task' ($null -ne (Get-ScheduledTask -TaskName "CPU-tool $($u.SID.Value)" -ErrorAction SilentlyContinue))
 Unregister-ScheduledTask -TaskName $task -Confirm:$false
 Remove-ItemProperty $run 'CPU-tool'
