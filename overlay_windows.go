@@ -151,8 +151,9 @@ func (o *overlay) render(s stats, c config, force bool) {
 	if t.card {
 		t.bgA = float64(c.Opacity) / 100
 		if t.bgA < .8 { // what is behind shows through, so the text gets stronger
-			t.muted, t.outline = t.text, clamp((.9-t.bgA)*2.5)
+			t.muted = t.text
 		}
+		t.outline = clamp((.55 - t.bgA) * 4) // only a very clear card needs edges to stay readable
 	}
 	area := o.area(c)
 	if o.cv == nil {
@@ -181,9 +182,6 @@ func (o *overlay) render(s stats, c config, force bool) {
 	}
 	o.last = key
 	m := int(math.Ceil(2 * k))
-	if t.card {
-		m = int(math.Ceil(12 * k))
-	}
 	W, H := w+2*m, h+2*m
 	if o.cv.w != W || o.cv.h != H {
 		n := newCanvas(W, H)
@@ -245,10 +243,6 @@ func (o *overlay) paint(t theme, lines []rect, colors []uint32, k float64) {
 			fx, fy := float64(x-m)+.5, float64(y-m)+.5
 			d := roundDist(fx, fy, 0, 0, fw, fh, 12*k)
 			if t.card {
-				if in := clamp(.5 - d); in < 1 {
-					sh := clamp(1 - roundDist(fx, fy-3*k, 0, 0, fw, fh, 12*k)/(9*k))
-					over(0, .28*t.bgA*sh*sh*(1-in))
-				}
 				over(t.bg, t.bgA*clamp(.5-d))
 				over(t.line, t.lineA*clamp(.5-math.Abs(d+.5)+.5))
 				for _, l := range lines {
