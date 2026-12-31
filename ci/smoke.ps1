@@ -72,6 +72,32 @@ $set = [W]::Find('CPUToolSettings', $null)
 Check 'second start opens settings' ($set -ne [IntPtr]::Zero)
 [W]::PostMessage($set, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
 
+# 2b. Starting with Windows: the entry of 1.1.0 is upgraded, the sign-in task opens the app, a late Run entry stays quiet.
+$run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+$task = 'CPU-tool ' + [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+if (-not (Test-Path $run)) { New-Item $run | Out-Null }
+Set-ItemProperty $run 'CPU-tool' "`"$Exe`""
+Launch '{"show":true,"pos":1,"font":1,"bg":1,"opacity":60,"interval":2,"alertAt":90}' | Out-Null
+Check 'startup entry is upgraded' ((Get-ItemProperty $run).'CPU-tool' -eq "`"$Exe`" --autostart")
+$t = Get-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue
+Check 'sign-in task exists' ($null -ne $t)
+Get-Process CPU-tool | Stop-Process -Force; Start-Sleep 1
+Start-ScheduledTask -TaskName $task; Start-Sleep 5
+Check 'sign-in task shows the bar' ([W]::IsWindowVisible([W]::Find('CPUToolBar', $null)))
+Check 'sign-in task opens no settings' ([W]::Find('CPUToolSettings', $null) -eq [IntPtr]::Zero)
+$late = Start-Process $Exe '--autostart' -PassThru; Start-Sleep 2
+Check 'late Run entry exits quietly' ($late.HasExited -and [W]::Find('CPUToolSettings', $null) -eq [IntPtr]::Zero)
+# Most people are not administrators, so see whether a standard user may create the same task.
+$pw = ConvertTo-SecureString ('Aa1!' + [guid]::NewGuid()) -AsPlainText -Force
+$u = New-LocalUser cputooltest -Password $pw
+$xml = "$env:PUBLIC\cputooltest.xml"
+(Export-ScheduledTask -TaskName $task).Replace([Security.Principal.WindowsIdentity]::GetCurrent().User.Value, $u.SID.Value) | Set-Content $xml -Encoding Unicode
+$c = Start-Process schtasks.exe "/Create /F /TN `"CPU-tool $($u.SID.Value)`" /XML $xml" -Credential (New-Object PSCredential 'cputooltest', $pw) -WorkingDirectory C:\ -PassThru -Wait -WindowStyle Hidden
+"standard user creates the task: exit code $($c.ExitCode)"
+Check 'standard user can create the task' ($null -ne (Get-ScheduledTask -TaskName "CPU-tool $($u.SID.Value)" -ErrorAction SilentlyContinue))
+Unregister-ScheduledTask -TaskName $task -Confirm:$false
+Remove-ItemProperty $run 'CPU-tool'
+
 # 3. Every style above a maximised window, with clicks going through.
 $form = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-Command', "Add-Type -AssemblyName System.Windows.Forms; `$f = New-Object Windows.Forms.Form; `$f.Text='Cover'; `$f.WindowState='Maximized'; `$f.TopMost=`$true; `$f.BackColor='White'; [Windows.Forms.Application]::Run(`$f)"
 Start-Sleep 5

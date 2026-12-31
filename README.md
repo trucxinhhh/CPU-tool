@@ -29,6 +29,10 @@ Cần Windows 10 (1607 trở lên) hoặc Windows 11, bản 64-bit. Không phả
 
 App của Windows (File Explorer, Defender...) không đóng được từ đây.
 
+## Mở cùng Windows
+
+Windows cố ý chạy chậm các app khởi động, có khi gần một phút sau khi vào màn hình chính. Khi bạn bật **Mở CPU-tool cùng Windows**, app tạo thêm một tác vụ đăng nhập trong Task Scheduler để mở ngay. Tắt công tắc này thì tác vụ bị xoá. Tắt CPU-tool trong trang Startup của Windows cũng có tác dụng.
+
 ## Cập nhật
 
 Mỗi ngày app hỏi GitHub Releases của repo này một lần. Khi có bản mới, popup hiện ở góc phải dưới màn hình. Bấm **OK, cập nhật** thì app tải bản mới, kiểm tra SHA-256, thay đúng file đang dùng rồi tự mở lại. Tắt việc tự kiểm tra trong Cài đặt, mục **Cảnh báo, khởi động**.

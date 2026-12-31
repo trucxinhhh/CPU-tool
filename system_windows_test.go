@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/windows/registry"
 )
 
 func TestMemoryAndDrives(t *testing.T) {
@@ -131,8 +133,31 @@ func TestAutostartAndConfig(t *testing.T) {
 	if err := setAutostart(true); err != nil || !autostart() {
 		t.Fatal("on", err)
 	}
-	if err := setAutostart(false); err != nil || autostart() {
-		t.Fatal("off", err)
+	sid, err := userSID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := schtasks("/Query", "/TN", taskName(sid)); err != nil {
+		t.Error("no sign-in task", err)
+	}
+	k, _, err := registry.CreateKey(registry.CURRENT_USER, approvedKey, registry.SET_VALUE)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer k.Close()
+	if err := k.SetBinaryValue(runName, []byte{3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}); err != nil || autostart() {
+		t.Error("switched off in Windows but reported as on", err)
+	}
+	if err := setAutostart(true); err != nil || !autostart() {
+		t.Error("switching on again", err)
+	}
+	for range 2 { // the second time there is nothing left to remove
+		if err := setAutostart(false); err != nil || autostart() {
+			t.Fatal("off", err)
+		}
+	}
+	if schtasks("/Query", "/TN", taskName(sid)) == nil {
+		t.Error("sign-in task left behind")
 	}
 	if was {
 		setAutostart(true)

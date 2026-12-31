@@ -9,7 +9,6 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows"
-	"golang.org/x/sys/windows/registry"
 )
 
 func memory() (used, total uint64) {
@@ -318,34 +317,6 @@ func trimBackground() (count int) {
 
 func openURI(uri string) {
 	call(pShellExecute, 0, uintptr(unsafe.Pointer(utf16("open"))), uintptr(unsafe.Pointer(utf16(uri))), 0, 0, 1)
-}
-
-const runKey, runName = `Software\Microsoft\Windows\CurrentVersion\Run`, "CPU-tool"
-
-func autostart() bool {
-	k, err := registry.OpenKey(registry.CURRENT_USER, runKey, registry.QUERY_VALUE)
-	if err != nil {
-		return false
-	}
-	defer k.Close()
-	_, _, err = k.GetStringValue(runName)
-	return err == nil
-}
-
-func setAutostart(on bool) error {
-	k, _, err := registry.CreateKey(registry.CURRENT_USER, runKey, registry.SET_VALUE)
-	if err != nil {
-		return err
-	}
-	defer k.Close()
-	if !on {
-		return k.DeleteValue(runName)
-	}
-	exe, err := os.Executable()
-	if err != nil {
-		return err
-	}
-	return k.SetStringValue(runName, `"`+exe+`"`)
 }
 
 func configPath() string {

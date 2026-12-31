@@ -50,7 +50,11 @@ func main() {
 		shownOnly[selfKey] = true
 	}
 	m, err := windows.CreateMutex(nil, false, utf16(mutexName))
+	atSignIn := slices.Contains(os.Args[1:], autostartArg)
 	if err == windows.ERROR_ALREADY_EXISTS {
+		if atSignIn {
+			return
+		}
 		// Starting the app again opens the settings of the copy that is running.
 		call(pAllowForeground, uintptr(^uint32(0)))
 		for i := 0; i < 30; i++ { // the other copy may still be starting
@@ -61,6 +65,9 @@ func main() {
 			time.Sleep(100 * time.Millisecond)
 		}
 		return
+	}
+	if atSignIn && !autostart() {
+		return // switched off under Startup apps in Windows
 	}
 	prog.mutex = m
 
@@ -83,9 +90,6 @@ func main() {
 		os.Exit(1)
 	}
 	prog.tray(0)
-	if autostart() {
-		setAutostart(true) // the file may have been moved since
-	}
 	prog.tick()
 	prog.applyBar()
 	prog.setTimer()
@@ -99,6 +103,7 @@ func main() {
 		saveConfig(prog.cfg)
 		prog.openSettings()
 	}
+	refreshAutostart()
 	go removeLeftovers()
 	if slices.Contains(os.Args[1:], updatedArg) {
 		prog.showPopup(stateDone)
