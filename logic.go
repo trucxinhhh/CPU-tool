@@ -34,7 +34,7 @@ func set(names string) map[string]bool {
 var hidden = set("|idle|system|secure system|registry|memory compression|svchost.exe|csrss.exe|smss.exe|wininit.exe|winlogon.exe|services.exe|lsass.exe|lsaiso.exe|dwm.exe|fontdrvhost.exe|sihost.exe|ctfmon.exe|taskhostw.exe|runtimebroker.exe|shellexperiencehost.exe|startmenuexperiencehost.exe|searchhost.exe|searchindexer.exe|searchapp.exe|textinputhost.exe|applicationframehost.exe|logonui.exe|conhost.exe|dllhost.exe|wmiprvse.exe|audiodg.exe|spoolsv.exe|useroobebroker.exe|shellhost.exe|systemsettingsbroker.exe|crossdeviceservice.exe|backgroundtaskhost.exe|lockapp.exe|dashost.exe|wudfhost.exe|userinit.exe")
 
 // shownOnly processes are listed because they use RAM, but must never be closed from here.
-var shownOnly = set("cpu-tool.exe|explorer.exe|msmpeng.exe|securityhealthservice.exe|securityhealthsystray.exe|vmmem|vmmemwsl|vmmemws|vmwp.exe")
+var shownOnly = set("explorer.exe|msmpeng.exe|securityhealthservice.exe|securityhealthsystray.exe|vmmem|vmmemwsl|vmmemws|vmwp.exe")
 
 func protected(key string) bool { return hidden[key] || shownOnly[key] }
 

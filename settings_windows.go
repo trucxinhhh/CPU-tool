@@ -473,7 +473,7 @@ func (s *settings) pageRAM() {
 		if protected(key) {
 			l1, l2 = disabled, disabled
 			hint = name + " là một phần của Windows nên không đóng được ở đây."
-			if key == "cpu-tool.exe" {
+			if key == selfKey {
 				hint = "Muốn thoát CPU-tool, bấm chuột phải vào biểu tượng của nó cạnh đồng hồ rồi chọn Thoát."
 			}
 		}

@@ -5,8 +5,10 @@ package main
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"runtime"
 	"runtime/debug"
+	"strings"
 	"time"
 	"unsafe"
 
@@ -25,6 +27,9 @@ type program struct {
 
 var prog program
 
+// selfKey is this program in the app list, whatever its file is called.
+var selfKey string
+
 const (
 	timerSample = 1
 	barClass    = "CPUToolBar"
@@ -35,6 +40,10 @@ func init() { runtime.LockOSThread() }
 
 func main() {
 	debug.SetGCPercent(50)
+	if exe, err := os.Executable(); err == nil {
+		selfKey = strings.ToLower(filepath.Base(exe))
+		shownOnly[selfKey] = true
+	}
 	m, err := windows.CreateMutex(nil, false, utf16("CPU-tool-single-instance"))
 	if err == windows.ERROR_ALREADY_EXISTS {
 		// Starting the app again opens the settings of the copy that is running.
