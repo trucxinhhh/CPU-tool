@@ -440,6 +440,9 @@ func (s *settings) pageRAM() {
 		if protected(key) {
 			l1, l2 = disabled, disabled
 			hint = name + " là một phần của Windows nên không đóng được ở đây."
+			if key == "cpu-tool.exe" {
+				hint = "Muốn thoát CPU-tool, bấm chuột phải vào biểu tượng của nó cạnh đồng hồ rồi chọn Thoát."
+			}
 		}
 		w := s.button("close", px0, y, 44, "Đóng "+shorten(name, 28)+"…", l1, func() { s.askClose(key, name) })
 		s.button("kill", px0+w+10, y, 44, "Buộc tắt…", l2, func() { s.askKill(key, name) })

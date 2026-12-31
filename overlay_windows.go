@@ -199,10 +199,16 @@ func (o *overlay) render(s stats, c config, force bool) {
 	for i, p := range cv.px {
 		o.mask[i] = uint8(p >> 8)
 	}
-	for _, r := range runs {
-		for y := max(0, m+r.y); y < min(H, m+r.y+r.h); y++ {
-			for x := max(0, m+r.x-1); x < min(W, m+r.x+r.w+2); x++ {
-				colors[y*W+x] = r.color
+	// Vietnamese capitals such as Ổ reach above their line, so a second pass colours the
+	// pixels around each run that no other run claimed.
+	for _, extra := range []int{0, int(math.Ceil(4 * k))} {
+		for _, r := range runs {
+			for y := max(0, m+r.y-extra); y < min(H, m+r.y+r.h+extra); y++ {
+				for x := max(0, m+r.x-1); x < min(W, m+r.x+r.w+2); x++ {
+					if colors[y*W+x] == 0 {
+						colors[y*W+x] = r.color
+					}
+				}
 			}
 		}
 	}

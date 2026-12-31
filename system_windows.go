@@ -34,17 +34,27 @@ func processes() []proc {
 		procBuf = make([]byte, max(int(need)+64<<10, len(procBuf)*2))
 	}
 	var out []proc
+	var whole []uint64 // working sets including shared pages
+	private := false
 	for off := 0; ; {
 		p := (*windows.SYSTEM_PROCESS_INFORMATION)(unsafe.Pointer(&procBuf[off]))
 		out = append(out, proc{
 			PID: uint32(p.UniqueProcessID), PPID: uint32(p.InheritedFromUniqueProcessID), Session: p.SessionID,
 			Created: p.CreateTime, Name: p.ImageName.String(), Private: uint64(p.WorkingSetPrivateSize),
 		})
+		whole = append(whole, uint64(p.WorkingSetSize))
+		private = private || p.WorkingSetPrivateSize != 0
 		if p.NextEntryOffset == 0 {
-			return out
+			break
 		}
 		off += int(p.NextEntryOffset)
 	}
+	if !private { // Wine does not report private working sets
+		for i := range out {
+			out[i].Private = whole[i]
+		}
+	}
+	return out
 }
 
 type diskPerformance struct {

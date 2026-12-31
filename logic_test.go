@@ -84,7 +84,7 @@ func TestClean(t *testing.T) {
 	c := config{Pos: 9, Font: -1, Bg: 500, Interval: 0, AlertAt: 0}
 	c.clean()
 	d := defaults()
-	if c.Pos != d.Pos || c.Font != d.Font || c.Bg != 0 || c.Interval != 2 || c.AlertAt != 90 {
+	if c.Pos != d.Pos || c.Font != d.Font || c.Bg != d.Bg || c.Interval != 2 || c.AlertAt != 90 {
 		t.Errorf("%+v", c)
 	}
 }

@@ -39,8 +39,12 @@ func main() {
 	if err == windows.ERROR_ALREADY_EXISTS {
 		// Starting the app again opens the settings of the copy that is running.
 		call(pAllowForeground, uintptr(^uint32(0)))
-		if w := call(pFindWindow, uintptr(unsafe.Pointer(utf16(barClass))), 0); w != 0 {
-			call(pPostMessage, w, wmOpenSettings, 0, 0)
+		for i := 0; i < 30; i++ { // the other copy may still be starting
+			if w := call(pFindWindow, uintptr(unsafe.Pointer(utf16(barClass))), 0); w != 0 {
+				call(pPostMessage, w, wmOpenSettings, 0, 0)
+				return
+			}
+			time.Sleep(100 * time.Millisecond)
 		}
 		return
 	}
