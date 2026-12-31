@@ -29,6 +29,12 @@ Cần Windows 10 (1607 trở lên) hoặc Windows 11, bản 64-bit. Không phả
 
 App của Windows (File Explorer, Defender...) không đóng được từ đây.
 
+## Cập nhật
+
+Mỗi ngày app hỏi GitHub Releases của repo này một lần. Khi có bản mới, popup hiện ở góc phải dưới màn hình. Bấm **OK, cập nhật** thì app tải bản mới, kiểm tra SHA-256, thay đúng file đang dùng rồi tự mở lại. Tắt việc tự kiểm tra trong Cài đặt, mục **Cảnh báo, khởi động**.
+
+Phát hành bản mới: sửa `VERSION`, thêm mục cùng số vào `CHANGELOG.md` (các dòng `- ` sẽ hiện trong popup), rồi đưa lên nhánh mặc định. GitHub Actions kiểm tra và tạo release.
+
 ## Giới hạn
 
 - Game chạy toàn màn hình độc quyền (exclusive fullscreen) vẫn che được thanh. Chế độ borderless thì không.

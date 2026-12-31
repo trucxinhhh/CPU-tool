@@ -197,10 +197,13 @@ type config struct {
 	Interval int  `json:"interval"` // seconds
 	Alert    bool `json:"alert"`
 	AlertAt  int  `json:"alertAt"`
+
+	Update    bool  `json:"update"`    // look for new versions
+	LastCheck int64 `json:"lastCheck"` // Unix time of the last answer from GitHub
 }
 
 func defaults() config {
-	return config{Show: true, Pos: 1, Font: 1, Bg: 1, Opacity: 60, AllDisks: true, Interval: 2, Alert: true, AlertAt: 90}
+	return config{Show: true, Pos: 1, Font: 1, Bg: 1, Opacity: 60, AllDisks: true, Interval: 2, Alert: true, AlertAt: 90, Update: true}
 }
 
 // clean replaces values a hand-edited or damaged file could hold.

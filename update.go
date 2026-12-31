@@ -1,8 +1,10 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
+	_ "embed"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -15,10 +17,16 @@ import (
 	"time"
 )
 
-// version is set at build time: -ldflags "-X main.version=1.1.0".
-var version = "0.0.0"
+//go:embed VERSION
+var versionFile string
 
-const releaseURL = "https://api.github.com/repos/trucxinhhh/CPU-tool/releases/latest"
+// These can be set at build time with -ldflags "-X main.testVersion=...", to try an update.
+var (
+	testVersion string
+	releaseURL  = "https://api.github.com/repos/trucxinhhh/CPU-tool/releases/latest"
+)
+
+var version = cmp.Or(testVersion, strings.TrimSpace(versionFile))
 
 const maxDownload = 100 << 20
 

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
+	"slices"
 	"strings"
 	"time"
 	"unsafe"
@@ -23,6 +24,8 @@ type program struct {
 	alert       alerter
 	taskbarMade uint32
 	icon        uintptr
+	mutex       windows.Handle
+	upd         updater
 }
 
 var prog program
@@ -31,7 +34,9 @@ var prog program
 var selfKey string
 
 const (
+	mutexName   = "CPU-tool-single-instance"
 	timerSample = 1
+	popClass    = "CPUToolPopup"
 	barClass    = "CPUToolBar"
 	setClass    = "CPUToolSettings"
 )
@@ -44,7 +49,7 @@ func main() {
 		selfKey = strings.ToLower(filepath.Base(exe))
 		shownOnly[selfKey] = true
 	}
-	m, err := windows.CreateMutex(nil, false, utf16("CPU-tool-single-instance"))
+	m, err := windows.CreateMutex(nil, false, utf16(mutexName))
 	if err == windows.ERROR_ALREADY_EXISTS {
 		// Starting the app again opens the settings of the copy that is running.
 		call(pAllowForeground, uintptr(^uint32(0)))
@@ -57,14 +62,14 @@ func main() {
 		}
 		return
 	}
-	defer windows.CloseHandle(m)
+	prog.mutex = m
 
 	var first bool
 	prog.cfg, first = loadConfig()
 	inst := call(pGetModule, 0)
 	prog.icon = call(pLoadImage, inst, 1, 1, 0, 0, 0x8040) // icon resource 1, default size, shared
 	proc := windows.NewCallback(wndProc)
-	for _, class := range []string{barClass, setClass} {
+	for _, class := range []string{barClass, setClass, popClass} {
 		wc := wndClassEx{WndProc: proc, Instance: inst, Icon: prog.icon, Cursor: call(pLoadCursor, 0, 32512), ClassName: utf16(class)}
 		wc.Size = uint32(unsafe.Sizeof(wc))
 		call(pRegisterClassEx, uintptr(unsafe.Pointer(&wc)))
@@ -94,6 +99,10 @@ func main() {
 		saveConfig(prog.cfg)
 		prog.openSettings()
 	}
+	go removeLeftovers()
+	if slices.Contains(os.Args[1:], updatedArg) {
+		prog.showPopup(stateDone)
+	}
 	var m2 msg
 	for int32(call(pGetMessage, uintptr(unsafe.Pointer(&m2)), 0, 0, 0)) > 0 {
 		call(pDispatchMessage, uintptr(unsafe.Pointer(&m2)))
@@ -122,6 +131,7 @@ func (p *program) tick() {
 	if p.set != nil {
 		p.set.refresh()
 	}
+	p.autoCheck(time.Now())
 }
 
 // applyBar redraws the bar after a setting changed.
@@ -207,12 +217,17 @@ func (p *program) quit() {
 	if p.set != nil {
 		call(pDestroyWindow, p.set.hwnd)
 	}
+	p.closePopup()
 	call(pDestroyWindow, p.bar.hwnd)
 }
 
 func wndProc(hwnd, message, wparam, lparam uintptr) uintptr {
 	if s := prog.set; s != nil && s.hwnd == hwnd {
 		if r, done := s.handle(uint32(message), wparam, lparam); done {
+			return r
+		}
+	} else if w := prog.upd.popup; w != nil && w.hwnd == hwnd {
+		if r, done := w.handle(uint32(message), wparam, lparam); done {
 			return r
 		}
 	} else if hwnd == prog.bar.hwnd && hwnd != 0 {
@@ -234,6 +249,16 @@ func (p *program) handle(message uint32, wparam, lparam uintptr) (uintptr, bool)
 			p.openSettings()
 		case wmRButtonUp:
 			p.menu()
+		}
+	case wmRun:
+		for {
+			select {
+			case f := <-onUI:
+				f()
+				continue
+			default:
+			}
+			break
 		}
 	case wmOpenSettings:
 		p.openSettings()

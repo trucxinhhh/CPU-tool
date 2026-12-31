@@ -58,6 +58,8 @@ var (
 	pReleaseCapture      = user32.NewProc("ReleaseCapture")
 	pDrawText            = user32.NewProc("DrawTextW")
 
+	pDwmSetAttribute = windows.NewLazySystemDLL("dwmapi.dll").NewProc("DwmSetWindowAttribute")
+
 	pCreateDC     = gdi32.NewProc("CreateCompatibleDC")
 	pDeleteDC     = gdi32.NewProc("DeleteDC")
 	pCreateDIB    = gdi32.NewProc("CreateDIBSection")
@@ -97,6 +99,7 @@ const (
 	wmSettingChange  = 0x001A
 	wmTray           = 0x8001
 	wmOpenSettings   = 0x8002
+	wmRun            = 0x8003
 
 	exTopmost     = 0x00000008
 	exTransparent = 0x00000020

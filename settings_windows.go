@@ -37,25 +37,86 @@ type dialog struct {
 	do              func()
 }
 
-// settings is the settings window. It is drawn from scratch on every change and
-// destroyed when closed, so it costs no RAM while hidden.
-type settings struct {
+// ui is a window that is drawn by hand: its bitmap, its controls and the keyboard focus.
+type ui struct {
 	hwnd     uintptr
 	cv       *canvas
 	scale    float64
+	hits     []hit
+	focus    string
+	keyboard bool
+	mouseX   float64
+}
+
+// paint answers WM_PAINT.
+func (s *ui) paint(draw func()) {
+	var ps paintStruct
+	dc := call(pBeginPaint, s.hwnd, uintptr(unsafe.Pointer(&ps)))
+	var r rect
+	call(pGetClientRect, s.hwnd, uintptr(unsafe.Pointer(&r)))
+	if s.cv == nil || s.cv.w != int(r.R) || s.cv.h != int(r.B) {
+		s.cv.free()
+		s.cv = nil
+		if r.R > 0 && r.B > 0 {
+			s.cv = newCanvas(int(r.R), int(r.B))
+		}
+	}
+	if s.cv != nil {
+		s.hits = s.hits[:0]
+		draw()
+		call(pBitBlt, dc, 0, 0, uintptr(r.R), uintptr(r.B), s.cv.dc, 0, 0, 0x00CC0020)
+	}
+	call(pEndPaint, s.hwnd, uintptr(unsafe.Pointer(&ps)))
+}
+
+// click runs the control under the mouse.
+func (s *ui) click(lparam uintptr) {
+	s.keyboard = false
+	x, y := float64(int16(lparam))/s.scale, float64(int16(lparam>>16))/s.scale
+	s.mouseX = x
+	for i := len(s.hits) - 1; i >= 0; i-- {
+		if h := s.hits[i]; x >= h.x && x < h.x+h.w && y >= h.y && y < h.y+h.h {
+			s.focus = h.id
+			h.do()
+			break
+		}
+	}
+}
+
+func (s *ui) focused() int {
+	for i, h := range s.hits {
+		if h.id == s.focus {
+			return i
+		}
+	}
+	return -1
+}
+
+// tab moves the keyboard focus, backwards with Shift.
+func (s *ui) tab() {
+	if len(s.hits) == 0 {
+		return
+	}
+	at, step := s.focused(), 1
+	if int16(call(pGetKeyState, 16)) < 0 {
+		at, step = max(at, 0), len(s.hits)-1
+	}
+	s.focus = s.hits[(at+step)%len(s.hits)].id
+}
+
+// settings is the settings window. It is drawn from scratch on every change and
+// destroyed when closed, so it costs no RAM while hidden.
+type settings struct {
+	ui
 	page     int
 	selected string
 	scroll   int
 	status   string
 	ask      *dialog
-	hits     []hit
-	focus    string
-	keyboard bool
 	after    func()
 
 	// A slider being dragged.
 	value   int
-	mouseX  float64
 	drag    func(x float64)
 	release func()
 }
@@ -98,7 +159,7 @@ func (s *settings) fit(a rect) {
 	s.refresh()
 }
 
-func (s *settings) refresh() { call(pInvalidateRect, s.hwnd, 0, 0) }
+func (s *ui) refresh() { call(pInvalidateRect, s.hwnd, 0, 0) }
 
 // later runs f once, after Windows had time to act on a request.
 func (s *settings) later(ms int, f func()) {
@@ -111,33 +172,9 @@ func (s *settings) handle(message uint32, wparam, lparam uintptr) (uintptr, bool
 	case wmEraseBkgnd:
 		return 1, true
 	case wmPaint:
-		var ps paintStruct
-		dc := call(pBeginPaint, s.hwnd, uintptr(unsafe.Pointer(&ps)))
-		var r rect
-		call(pGetClientRect, s.hwnd, uintptr(unsafe.Pointer(&r)))
-		if s.cv == nil || s.cv.w != int(r.R) || s.cv.h != int(r.B) {
-			s.cv.free()
-			s.cv = nil
-			if r.R > 0 && r.B > 0 {
-				s.cv = newCanvas(int(r.R), int(r.B))
-			}
-		}
-		if s.cv != nil {
-			s.draw()
-			call(pBitBlt, dc, 0, 0, uintptr(r.R), uintptr(r.B), s.cv.dc, 0, 0, 0x00CC0020)
-		}
-		call(pEndPaint, s.hwnd, uintptr(unsafe.Pointer(&ps)))
+		s.paint(s.draw)
 	case wmLButtonDown:
-		s.keyboard = false
-		x, y := float64(int16(lparam))/s.scale, float64(int16(lparam>>16))/s.scale
-		s.mouseX = x
-		for i := len(s.hits) - 1; i >= 0; i-- {
-			if h := s.hits[i]; x >= h.x && x < h.x+h.w && y >= h.y && y < h.y+h.h {
-				s.focus = h.id
-				h.do()
-				break
-			}
-		}
+		s.click(lparam)
 		s.refresh()
 	case wmMouseMove:
 		if s.drag != nil {
@@ -193,26 +230,11 @@ func (s *settings) handle(message uint32, wparam, lparam uintptr) (uintptr, bool
 }
 
 func (s *settings) key(k uintptr) {
-	const tab, enter, esc, space, leftKey, up, rightKey, down = 9, 13, 27, 32, 37, 38, 39, 40
-	at := -1
-	for i, h := range s.hits {
-		if h.id == s.focus {
-			at = i
-		}
-	}
+	const tabKey, enter, esc, space, leftKey, up, rightKey, down = 9, 13, 27, 32, 37, 38, 39, 40
+	at := s.focused()
 	switch k {
-	case tab:
-		if len(s.hits) == 0 {
-			return
-		}
-		step := 1
-		if int16(call(pGetKeyState, 16)) < 0 {
-			step = len(s.hits) - 1
-			if at < 0 {
-				at = 0
-			}
-		}
-		s.focus = s.hits[(at+step)%len(s.hits)].id
+	case tabKey:
+		s.tab()
 	case enter, space:
 		s.keyboard = true
 		if at >= 0 {
@@ -266,7 +288,7 @@ func (s *settings) pick(key string) {
 
 // Drawing. All coordinates are in design units and scaled here.
 
-func (s *settings) box(x, y, w, h, r float64, c uint32) {
+func (s *ui) box(x, y, w, h, r float64, c uint32) {
 	call(pGdiFlush)
 	k := s.scale
 	// Snap to whole pixels so straight edges stay sharp.
@@ -297,7 +319,7 @@ func mix(a, b uint32, t float64) uint32 {
 	return ch(16) | ch(8) | ch(0)
 }
 
-func (s *settings) frame(x, y, w, h, r float64, border, fill uint32) {
+func (s *ui) frame(x, y, w, h, r float64, border, fill uint32) {
 	s.box(x, y, w, h, r, border)
 	b := math.Max(1, math.Round(s.scale)) / s.scale
 	s.box(x+b, y+b, w-2*b, h-2*b, r-b, fill)
@@ -310,7 +332,7 @@ const (
 )
 
 // text draws one line, vertically centred in h. It returns the width.
-func (s *settings) text(x, y, w, h float64, str string, px float64, weight int, c uint32, align int) float64 {
+func (s *ui) text(x, y, w, h float64, str string, px float64, weight int, c uint32, align int) float64 {
 	s.cv.font(int(math.Round(px*s.scale)), weight, 5)
 	tw, th := s.cv.measure(str)
 	for tw > int(w*s.scale)+1 && len([]rune(str)) > 2 {
@@ -328,7 +350,7 @@ func (s *settings) text(x, y, w, h float64, str string, px float64, weight int, 
 	return float64(tw) / s.scale
 }
 
-func (s *settings) para(x, y, w, h float64, str string, px float64, c uint32) {
+func (s *ui) para(x, y, w, h float64, str string, px float64, c uint32) {
 	s.cv.font(int(math.Round(px*s.scale)), 400, 5)
 	call(pSetTextColor, s.cv.dc, colorRef(c))
 	k := s.scale
@@ -337,21 +359,21 @@ func (s *settings) para(x, y, w, h float64, str string, px float64, c uint32) {
 	call(pDrawText, s.cv.dc, uintptr(unsafe.Pointer(utf16(str))), ^uintptr(0), uintptr(unsafe.Pointer(&r)), wordBreakNoPrefixEllipsis)
 }
 
-func (s *settings) width(str string, px float64, weight int) float64 {
+func (s *ui) width(str string, px float64, weight int) float64 {
 	s.cv.font(int(math.Round(px*s.scale)), weight, 5)
 	w, _ := s.cv.measure(str)
 	return float64(w) / s.scale
 }
 
 // spot registers a control and draws the keyboard focus ring behind it.
-func (s *settings) spot(id string, x, y, w, h, r float64, do func()) {
+func (s *ui) spot(id string, x, y, w, h, r float64, do func()) {
 	s.hits = append(s.hits, hit{id: id, x: x, y: y, w: w, h: h, do: do})
 	if s.keyboard && s.focus == id {
 		s.frame(x-4, y-4, w+8, h+8, r+4, ink, s.under(x-4, y-4))
 	}
 }
 
-func (s *settings) under(x, y float64) uint32 {
+func (s *ui) under(x, y float64) uint32 {
 	xx, yy := int(x*s.scale), int(y*s.scale)
 	if xx < 0 || yy < 0 || xx >= s.cv.w || yy >= s.cv.h {
 		return white
@@ -368,7 +390,7 @@ const (
 	disabled
 )
 
-func (s *settings) button(id string, x, y, h float64, label string, l look, do func()) float64 {
+func (s *ui) button(id string, x, y, h float64, label string, l look, do func()) float64 {
 	w := s.width(label, 14, 600) + 34
 	border, fill, text := uint32(edge), uint32(white), uint32(ink)
 	switch l {
@@ -388,7 +410,6 @@ func (s *settings) button(id string, x, y, h float64, label string, l look, do f
 }
 
 func (s *settings) draw() {
-	s.hits = s.hits[:0]
 	s.box(0, 0, setW+4, setH+4, 0, white)
 	s.box(0, 0, 212, setH+4, 0, side)
 	for i, t := range []string{"Giải phóng RAM", "Thanh hiển thị", "Cảnh báo, khởi động"} {
@@ -706,6 +727,11 @@ func (s *settings) pageAlert() {
 	}
 	y = link(y, "App tự chạy khi bật máy", "Tắt bớt app ở đây giúp máy nhẹ RAM lâu dài.", "Mở cài đặt Windows", "ms-settings:startupapps")
 	y = link(y, "Dọn ổ cứng", "Xem thứ gì chiếm chỗ và xoá file tạm bằng công cụ của Windows.", "Mở mục Bộ nhớ", "ms-settings:storagesense")
+	y = s.toggle(y, "Tự báo khi có bản mới", "Mỗi ngày hỏi GitHub một lần. Chỉ cập nhật khi bạn bấm OK.", c.Update, func(on bool) { prog.change(func(c *config) { c.Update = on }) })
+	w := s.width("Kiểm tra ngay", 14, 600) + 34
+	next := s.option(y, "Phiên bản "+version, "", w)
+	s.button("check", px1-w, y+4, 43, "Kiểm tra ngay", plain, func() { prog.checkUpdate(true) })
+	y = next
 	if s.status != "" {
 		s.para(px0, y+14, px1-px0, 40, s.status, 13, ink)
 	}
