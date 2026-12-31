@@ -7,7 +7,9 @@ Add-Type @'
 using System; using System.Runtime.InteropServices; using System.Text;
 public static class W {
   public struct RECT { public int L, T, R, B; } public struct PT { public int X, Y; }
-  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr FindWindow(string c, string t);
+  // PowerShell passes $null to a string parameter as "", which would only match windows with an empty title.
+  public static IntPtr Find(string c, string t) { return FindWindow(c == "" ? null : c, t == "" ? null : t); }
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
   [DllImport("user32.dll")] public static extern IntPtr GetWindowLongPtr(IntPtr h, int i);
   [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr h, uint c);
@@ -48,7 +50,7 @@ function Click($h, $x, $y) {
 
 # 1. First start opens the settings.
 $p = Launch $null
-$bar = [W]::FindWindow('CPUToolBar', $null); $set = [W]::FindWindow('CPUToolSettings', $null)
+$bar = [W]::Find('CPUToolBar', $null); $set = [W]::Find('CPUToolSettings', $null)
 Check 'bar is visible on first start' ([W]::IsWindowVisible($bar))
 Check 'settings open on first start' ($set -ne [IntPtr]::Zero)
 $r = New-Object W+RECT; [W]::GetWindowRect($set, [ref]$r) | Out-Null
@@ -60,13 +62,13 @@ Click $set 340 362; Shot 'settings-close-dialog'
 Click $set 100 86; Shot 'settings-bar'
 Click $set 100 134; Shot 'settings-alert'
 [W]::PostMessage($set, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null; Start-Sleep 1
-Check 'settings close' ([W]::FindWindow('CPUToolSettings', $null) -eq [IntPtr]::Zero)
+Check 'settings close' ([W]::Find('CPUToolSettings', $null) -eq [IntPtr]::Zero)
 Check 'app keeps running' (-not $p.HasExited)
 
 # 2. A second start only opens the settings of the first copy.
 $p2 = Start-Process $Exe -PassThru; Start-Sleep 2
 Check 'second copy exits' $p2.HasExited
-$set = [W]::FindWindow('CPUToolSettings', $null)
+$set = [W]::Find('CPUToolSettings', $null)
 Check 'second start opens settings' ($set -ne [IntPtr]::Zero)
 [W]::PostMessage($set, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
 
@@ -77,14 +79,15 @@ $n = 0
 foreach ($bg in 0, 1, 2) { foreach ($v in 'false', 'true') {
   $pos = if ($v -eq 'true') { 2 } else { 1 }
   $p = Launch "{`"show`":true,`"vertical`":$v,`"pos`":$pos,`"font`":1,`"bg`":$bg,`"allDisks`":true,`"diskBusy`":false,`"interval`":2,`"alert`":true,`"alertAt`":90}"
-  $bar = [W]::FindWindow('CPUToolBar', $null); $cover = [W]::FindWindow($null, 'Cover')
+  $bar = [W]::Find('CPUToolBar', $null); $cover = [W]::Find($null, 'Cover')
   [W]::GetWindowRect($bar, [ref]$r) | Out-Null
   $pt = New-Object W+PT; $pt.X = [int](($r.L + $r.R) / 2); $pt.Y = [int](($r.T + $r.B) / 2)
   $tag = "bg$bg-vertical-$v"
+  "$tag bar $($r.L),$($r.T) to $($r.R),$($r.B)"
   Check "$tag above another topmost maximised window" ($cover -ne [IntPtr]::Zero -and [W]::Above($bar, $cover))
-  Check "$tag clicks go through" ([W]::WindowFromPoint($pt) -ne $bar)
-  Check "$tag does not take focus" ([W]::GetForegroundWindow() -ne $bar)
-  Check "$tag at the top edge" ($r.T -lt 60)
+  Check "$tag clicks go through" ($bar -ne [IntPtr]::Zero -and [W]::WindowFromPoint($pt) -ne $bar)
+  Check "$tag does not take focus" ($bar -ne [IntPtr]::Zero -and [W]::GetForegroundWindow() -ne $bar)
+  Check "$tag at the top edge" ($bar -ne [IntPtr]::Zero -and $r.T -lt 60)
   Shot "bar-$tag"
 } }
 
